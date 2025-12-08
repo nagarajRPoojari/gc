@@ -1,0 +1,4 @@
+/workspaces/x-language/gc/build/CMakeFiles/alloc_test.dir
+/workspaces/x-language/gc/build/CMakeFiles/test.dir
+/workspaces/x-language/gc/build/CMakeFiles/edit_cache.dir
+/workspaces/x-language/gc/build/CMakeFiles/rebuild_cache.dir

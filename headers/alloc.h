@@ -41,20 +41,20 @@ typedef struct free_chunk {
     /*  Only used for large bins, but defined for generic structure */
     struct free_chunk* next_sizeptr;
     struct free_chunk* prev_sizeptr;
-} free_chunk;
+} free_chunk_t;
 
 typedef struct arena {
     /* stores non-sentinal nodes in singly linked list */
-    free_chunk* fastbins[FASTBINS_COUNT];  
+    free_chunk_t* fastbins[FASTBINS_COUNT];  
 
     /* remaining heap memory */
-    free_chunk* top_chunk;
+    free_chunk_t* top_chunk;
 
     /* Head of the list*/
-    free_chunk* unsortedbin;
+    free_chunk_t* unsortedbin;
     
-    free_chunk* smallbins[SMALLBINS_COUNT]; // Sentinels
-    free_chunk* largebins[LARGEBINS_COUNT]; // Sentinels
+    free_chunk_t* smallbins[SMALLBINS_COUNT]; // Sentinels
+    free_chunk_t* largebins[LARGEBINS_COUNT]; // Sentinels
     
     unsigned int smallbinmap;
     unsigned int largebinmap;
@@ -62,13 +62,13 @@ typedef struct arena {
     /* rwmutex to prevent two threads allocating on same arena */
     pthread_rwlock_t mu;
 
-} arena;
+} arena_t;
 
 
-arena* arena_create(void);
+arena_t* arena_create(void);
 
-void release(arena* ar, void* ptr);
-void* allocate(arena* ar, size_t requested_size);
+void release(arena_t* ar, void* ptr);
+void* allocate(arena_t* ar, size_t requested_size);
 
 // utils
 typedef struct arena_stats {
@@ -78,6 +78,6 @@ typedef struct arena_stats {
 
     int count_of_heap_growth;
 
-} arena_stats;
+} arena_stats_t;
 
 #endif

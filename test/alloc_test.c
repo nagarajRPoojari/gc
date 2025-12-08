@@ -322,25 +322,25 @@ void test_multithread_arenas(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    // RUN_TEST(test_basic_allocation_and_alignment);
-    // RUN_TEST(test_zero_allocation);
-    // RUN_TEST(test_free_null_is_safe);
+    RUN_TEST(test_basic_allocation_and_alignment);
+    RUN_TEST(test_zero_allocation);
+    RUN_TEST(test_free_null_is_safe);
     
-    // RUN_TEST(test_fastbin_reuse);
-    // RUN_TEST(test_unsortedbin_reuse);
-    // RUN_TEST(test_smallbin_reuse);
-    // RUN_TEST(test_largebin_reuse);
+    RUN_TEST(test_fastbin_reuse);
+    RUN_TEST(test_unsortedbin_reuse);
+    RUN_TEST(test_smallbin_reuse);
+    RUN_TEST(test_largebin_reuse);
     
-    // RUN_TEST(test_coalesce_forward);
-    // RUN_TEST(test_coalesce_backward);
-    // RUN_TEST(test_coalesce_sandwich);
+    RUN_TEST(test_coalesce_forward);
+    RUN_TEST(test_coalesce_backward);
+    RUN_TEST(test_coalesce_sandwich);
     
-    // RUN_TEST(test_splitting_large_chunk);
-    // RUN_TEST(test_no_overlap_random_allocs);
+    RUN_TEST(test_splitting_large_chunk);
+    RUN_TEST(test_no_overlap_random_allocs);
 
-    // RUN_TEST(test_mmap);
+    RUN_TEST(test_mmap);
 
-    // RUN_TEST(test_multithread_arenas);
+    RUN_TEST(test_multithread_arenas);
 
     return UNITY_END();
 }

@@ -23,7 +23,7 @@ static inline size_t chunk_size(size_t size) {
     return (size & __CHUNK_SIZE_MASK);
 }
 
-static inline size_t get_size(free_chunk* fc) {
+static inline size_t get_size(free_chunk_t* fc) {
     return chunk_size(fc->size);
 }
 
@@ -31,15 +31,15 @@ static inline int get_smallbin_index(size_t size) {
     return (size >> 4) - 1; 
 }
 
-static inline void set_curr_inuse(free_chunk* fs){
+static inline void set_curr_inuse(free_chunk_t* fs){
     fs->size |= __CURR_IN_USE_FLAG_MASK;
 }
 
-static inline void unset_curr_inuse(free_chunk* fs){
+static inline void unset_curr_inuse(free_chunk_t* fs){
     fs->size &= ~__CURR_IN_USE_FLAG_MASK;
 }
 
-int get_largebin_index(size_t size) {
+static int get_largebin_index(size_t size) {
     // Sanity check: If size is too small, it belongs to small/fast bins
     if(size <= SMALLBIN_MAX_SIZE) return -1;
     
@@ -99,7 +99,7 @@ int get_largebin_index(size_t size) {
 }
 
 
-void unlink_chunk(free_chunk* p) {
+static void unlink_chunk(free_chunk_t* p) {
     if (p->bk && p->fd) {
         p->fd->bk = p->bk;
         p->bk->fd = p->fd;
@@ -108,7 +108,7 @@ void unlink_chunk(free_chunk* p) {
 }
 
 /* for inserting in sentinal node case */
-void insert_chunk_head(free_chunk* head, free_chunk* p) {
+static void insert_chunk_head(free_chunk_t* head, free_chunk_t* p) {
     p->fd = head->fd;
     p->bk = head;
     head->fd->bk = p;
@@ -116,18 +116,18 @@ void insert_chunk_head(free_chunk* head, free_chunk* p) {
 }
 
 
-static void* __alloc_by_mmap(size_t size) {
+static void* alloc_by_mmap(size_t size) {
     void* p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if(p == MAP_FAILED) return NULL;
     return p; 
 }
 
-free_chunk* request_chunk_by_mmap(size_t size){
+static free_chunk_t* request_chunk_by_mmap(size_t size){
     size_t total_size = align_page(size + HEADER_SIZE);
-    void* p = __alloc_by_mmap(total_size);
+    void* p = alloc_by_mmap(total_size);
     if (!p) return NULL;
 
-    free_chunk* fc = (free_chunk*) p;
+    free_chunk_t* fc = (free_chunk_t*) p;
     fc->size = total_size - HEADER_SIZE;
     fc->size |= __MMAP_ALLOCATED_FLAG_MASK;
     fc->fd = fc->bk = NULL;
@@ -138,12 +138,12 @@ free_chunk* request_chunk_by_mmap(size_t size){
 
 
 /* split_top_chunk: Carve a piece from the main arena top_chunk */
-free_chunk* split_top_chunk(arena* ar, size_t payload_size) {
+static free_chunk_t* split_top_chunk(arena_t* ar, size_t payload_size) {
     if(!ar->top_chunk) return NULL;
 
     const size_t required_total = payload_size + HEADER_SIZE;
     size_t available_total = get_size(ar->top_chunk) + HEADER_SIZE;
-    free_chunk* victim = ar->top_chunk;
+    free_chunk_t* victim = ar->top_chunk;
     
     if (available_total >= required_total) {
         size_t remaining_total = available_total - required_total;
@@ -164,7 +164,7 @@ free_chunk* split_top_chunk(arena* ar, size_t payload_size) {
             return victim;
         }
 
-        free_chunk* new_top = (free_chunk*)((char*)victim + required_total);
+        free_chunk_t* new_top = (free_chunk_t*)((char*)victim + required_total);
         size_t new_top_payload_size = remaining_total - HEADER_SIZE;
         new_top->size = new_top_payload_size | __PREV_IN_USE_FLAG_MASK;
         
@@ -177,13 +177,13 @@ free_chunk* split_top_chunk(arena* ar, size_t payload_size) {
 }
 
 /* find_in_fastbins: Check LIFO single-linked lists for exact size match */
-free_chunk* find_in_fastbins(arena* ar, size_t payload_size) {
+static free_chunk_t* find_in_fastbins(arena_t* ar, size_t payload_size) {
 
     size_t chunk_sz = payload_size;
     int idx = (chunk_sz >> 4) - 1; // Assuming min chunk size 32, or payload of 16
 
     if (idx >= 0 && idx < FASTBINS_COUNT && ar->fastbins[idx] != NULL) {
-        free_chunk* victim = ar->fastbins[idx];
+        free_chunk_t* victim = ar->fastbins[idx];
         ar->fastbins[idx] = victim->fd; // Pop head
         victim->fd = NULL;
         Debug("Found in Fastbin[%d]\n", idx);
@@ -195,7 +195,7 @@ free_chunk* find_in_fastbins(arena* ar, size_t payload_size) {
 }
 
 /* insert_into_smallbin: helper to move chunks from unsorted to small */
-void insert_into_smallbin(arena* ar, free_chunk* chunk) {
+static void insert_into_smallbin(arena_t* ar, free_chunk_t* chunk) {
     size_t sz = get_size(chunk);
     int idx = get_smallbin_index(sz);
     if (idx < SMALLBINS_COUNT) {
@@ -205,15 +205,15 @@ void insert_into_smallbin(arena* ar, free_chunk* chunk) {
 }
 
 /* find_in_smallbins: Check FIFO double-linked lists for exact size match */
-free_chunk* find_in_smallbins(arena* ar, size_t payload_size) {
+static free_chunk_t* find_in_smallbins(arena_t* ar, size_t payload_size) {
     int idx = get_smallbin_index(payload_size);
 
     if (idx < SMALLBINS_COUNT && (ar->smallbinmap & 1<<idx)) {
-        free_chunk* head = ar->smallbins[idx];
+        free_chunk_t* head = ar->smallbins[idx];
         
         // If head->fd == head, it's empty
         if (head->fd != head) {
-            free_chunk* victim = head->fd; // FIFO: take the first one
+            free_chunk_t* victim = head->fd; // FIFO: take the first one
             unlink_chunk(victim);
             
             if (head->fd == head) {
@@ -228,14 +228,14 @@ free_chunk* find_in_smallbins(arena* ar, size_t payload_size) {
 }
 
 /* insert_into_largebin: helper to move chunks from unsortedbin to largebin */
-void insert_into_largebin(arena* ar, free_chunk* chunk) {
+static void insert_into_largebin(arena_t* ar, free_chunk_t* chunk) {
     size_t sz = get_size(chunk);
     int idx = get_largebin_index(sz);
     
     assert(idx < LARGEBINS_COUNT);
-    free_chunk* head = ar->largebins[idx];
-    free_chunk* next_size;
-    free_chunk* prev_size;
+    free_chunk_t* head = ar->largebins[idx];
+    free_chunk_t* next_size;
+    free_chunk_t* prev_size;
     
     next_size = head->next_sizeptr; 
 
@@ -265,7 +265,7 @@ void insert_into_largebin(arena* ar, free_chunk* chunk) {
 }
 
 // Assuming payload_size is already aligned (e.g., align16(requested_size))
-free_chunk* find_in_largebin(arena* ar, size_t payload_size) {
+static free_chunk_t* find_in_largebin(arena_t* ar, size_t payload_size) {
     // Required size includes the header
     size_t required_size = payload_size;
     int idx = get_largebin_index(required_size);
@@ -279,14 +279,14 @@ free_chunk* find_in_largebin(arena* ar, size_t payload_size) {
             continue; 
         }
 
-        free_chunk* head = ar->largebins[current_idx];
-        free_chunk* victim = NULL;
+        free_chunk_t* head = ar->largebins[current_idx];
+        free_chunk_t* victim = NULL;
         
         /*
         search the size-sorted list (next_sizeptr) for the best fit
         find the smallest chunk (ceil/victim) that is large enough
         */
-        for (free_chunk* ceil = head->next_sizeptr; ceil != head; ceil = ceil->next_sizeptr) {
+        for (free_chunk_t* ceil = head->next_sizeptr; ceil != head; ceil = ceil->next_sizeptr) {
             size_t ceil_size = get_size(ceil);
             
             if (ceil_size >= required_size) {
@@ -321,7 +321,7 @@ free_chunk* find_in_largebin(arena* ar, size_t payload_size) {
                 victim->size = required_size | (victim->size & __SIZE_BITS);
 
                 /* setup remainder chunk */
-                free_chunk* remainder = (free_chunk*)((char*)victim + required_size);
+                free_chunk_t* remainder = (free_chunk_t*)((char*)victim + required_size);
                 remainder->size = remainder_size;
                 remainder->size |= __PREV_IN_USE_FLAG_MASK; 
 
@@ -342,14 +342,14 @@ free_chunk* find_in_largebin(arena* ar, size_t payload_size) {
 }
 
 /* find_in_unsortedbin: Iterate unsorted bin. Return fit if found, else sort into bins. */
-free_chunk* find_in_unsortedbin(arena* ar, size_t payload_size) {
-    free_chunk* curr = ar->unsortedbin->fd;
-    free_chunk* victim = NULL;
-    free_chunk* remainder = NULL;
+static free_chunk_t* find_in_unsortedbin(arena_t* ar, size_t payload_size) {
+    free_chunk_t* curr = ar->unsortedbin->fd;
+    free_chunk_t* victim = NULL;
+    free_chunk_t* remainder = NULL;
 
     
     while (curr != ar->unsortedbin) {
-        free_chunk* next = curr->fd; // Save next
+        free_chunk_t* next = curr->fd; // Save next
         size_t size = get_size(curr);
         size_t required = payload_size;
 
@@ -368,7 +368,7 @@ free_chunk* find_in_unsortedbin(arena* ar, size_t payload_size) {
             victim->size = payload_size | (victim->size & __SIZE_BITS);
 
             // Setup remainder
-            remainder = (free_chunk*)((char*)victim + required + HEADER_SIZE);
+            remainder = (free_chunk_t*)((char*)victim + required + HEADER_SIZE);
             remainder->size = remainder_size | __PREV_IN_USE_FLAG_MASK;
 
         } 
@@ -395,13 +395,13 @@ free_chunk* find_in_unsortedbin(arena* ar, size_t payload_size) {
     return victim;
 }
 
-void grow_heap(arena* ar, size_t size_needed) {
+static void grow_heap(arena_t* ar, size_t size_needed) {
 
     size_t request = (size_needed > HEAP_MIN_SIZE) ? size_needed : HEAP_MIN_SIZE;
-    free_chunk* new_block = request_chunk_by_mmap(request + HEAP_BOUNDARY_SIZE);
+    free_chunk_t* new_block = request_chunk_by_mmap(request + HEAP_BOUNDARY_SIZE);
     
     if (new_block) {
-        free_chunk* boundary = (free_chunk*)((char*)new_block + request);
+        free_chunk_t* boundary = (free_chunk_t*)((char*)new_block + request);
         boundary->size = 0;
         boundary->fd = boundary->bk = NULL; /* important */
 
@@ -415,11 +415,11 @@ void grow_heap(arena* ar, size_t size_needed) {
 
 }
 
-free_chunk* coalesce(arena* ar, free_chunk* chunk){
+static free_chunk_t* coalesce(arena_t* ar, free_chunk_t* chunk){
     size_t chunk_size = get_size(chunk);
 
     if (!(chunk->size & __PREV_IN_USE_FLAG_MASK)) {
-        free_chunk* prev_chunk = (free_chunk*)((char*)chunk - chunk->prev_size - HEADER_SIZE);
+        free_chunk_t* prev_chunk = (free_chunk_t*)((char*)chunk - chunk->prev_size - HEADER_SIZE);
         // unlink_chunk(prev_chunk);
         size_t prev_size = get_size(prev_chunk);
         size_t merged_size = prev_size + HEADER_SIZE + chunk_size;
@@ -428,7 +428,7 @@ free_chunk* coalesce(arena* ar, free_chunk* chunk){
         chunk_size = merged_size;
     }
 
-    free_chunk* next_chunk = (free_chunk*)((char*)chunk + HEADER_SIZE + chunk_size);
+    free_chunk_t* next_chunk = (free_chunk_t*)((char*)chunk + HEADER_SIZE + chunk_size);
 
     if (next_chunk == ar->top_chunk) {
         size_t top_size = get_size(next_chunk);
@@ -446,7 +446,7 @@ free_chunk* coalesce(arena* ar, free_chunk* chunk){
         chunk_size = merged_size;
     }
 
-    free_chunk* next_next_chunk = (free_chunk*)((char*)chunk + HEADER_SIZE + chunk_size);
+    free_chunk_t* next_next_chunk = (free_chunk_t*)((char*)chunk + HEADER_SIZE + chunk_size);
     next_next_chunk->prev_size = chunk_size;
     next_next_chunk->size &= ~__PREV_IN_USE_FLAG_MASK;
 
@@ -454,11 +454,11 @@ free_chunk* coalesce(arena* ar, free_chunk* chunk){
 }
 
 
-free_chunk* fastbin_consolidate(arena* ar) {
+static free_chunk_t* fastbin_consolidate(arena_t* ar) {
 
 }
 
-void* __allocate(arena* ar, size_t requested_size) {
+static void* allocate_unsafe(arena_t* ar, size_t requested_size) {
     if(!requested_size) return NULL;
 
 
@@ -466,7 +466,7 @@ void* __allocate(arena* ar, size_t requested_size) {
     if (payload_size < MIN_PAYLOAD_SIZE) payload_size = MIN_PAYLOAD_SIZE;
     
     size_t total_size = payload_size + HEADER_SIZE;
-    free_chunk* fc = NULL;
+    free_chunk_t* fc = NULL;
 
     /* scan fastbins */
     if (payload_size <= 16 * FASTBINS_COUNT) { 
@@ -513,21 +513,18 @@ void* __allocate(arena* ar, size_t requested_size) {
     return (fc) ? (void*)((char*)fc + HEADER_SIZE) : NULL;
 }
 
-void* allocate(arena* ar, size_t requested_size) {
+void* allocate(arena_t* ar, size_t requested_size) {
     assert(ar != NULL);
     pthread_rwlock_wrlock(&ar->mu);
-
-    void* res = __allocate(ar, requested_size);
-
+    void* res = allocate_unsafe(ar, requested_size);
     pthread_rwlock_unlock(&ar->mu);
-
     return res;
 }
 
-void __release(arena* ar, void* ptr) {
+static void release_unsafe(arena_t* ar, void* ptr) {
     if (!ptr) return;
     
-    free_chunk* fc = (free_chunk*)((char*)ptr - HEADER_SIZE);
+    free_chunk_t* fc = (free_chunk_t*)((char*)ptr - HEADER_SIZE);
     if(fc->size & __CURR_IN_USE_FLAG_MASK) {
         unset_curr_inuse(fc);
     }else {
@@ -556,7 +553,7 @@ void __release(arena* ar, void* ptr) {
     }
     
     /* check whether we can coalesce */
-    free_chunk* merged_chunk = coalesce(ar, fc);
+    free_chunk_t* merged_chunk = coalesce(ar, fc);
     /* merged_chunk = NULL indicates, fc has been merged with top_chunk */
     if(!merged_chunk) return;
     
@@ -564,7 +561,7 @@ void __release(arena* ar, void* ptr) {
     Debug("Releasing chunk size (after coalescing): %zu. addr= %p \n", size, merged_chunk);
 
     /* set next physical chunk prev_in_use bit to no*/
-    free_chunk* next_chunk = (free_chunk*)((char*)merged_chunk + size + HEADER_SIZE);
+    free_chunk_t* next_chunk = (free_chunk_t*)((char*)merged_chunk + size + HEADER_SIZE);
     next_chunk->prev_size = size;
     next_chunk->size &= ~__PREV_IN_USE_FLAG_MASK;
 
@@ -574,27 +571,24 @@ void __release(arena* ar, void* ptr) {
     }
 }
 
-void release(arena* ar, void* ptr) {
+void release(arena_t* ar, void* ptr) {
     assert(ar != NULL);
-
     pthread_rwlock_wrlock(&ar->mu);
-    
-    __release(ar, ptr);
-
+    release_unsafe(ar, ptr);
     pthread_rwlock_unlock(&ar->mu);
 }
 
-arena* arena_create(void) {
+arena_t* arena_create(void) {
 
-    size_t needed = sizeof(arena) +
-                    (SMALLBINS_COUNT * sizeof(free_chunk)) + 
-                    (LARGEBINS_COUNT * sizeof(free_chunk)) + sizeof(free_chunk);
+    size_t needed = sizeof(arena_t) +
+                    (SMALLBINS_COUNT * sizeof(free_chunk_t)) + 
+                    (LARGEBINS_COUNT * sizeof(free_chunk_t)) + sizeof(free_chunk_t);
     
-    void* block = __alloc_by_mmap(align_page(needed));
+    void* block = alloc_by_mmap(align_page(needed));
     if (!block) return NULL;
 
-    arena* a = (arena*)block;
-    char* curs = (char*)block + sizeof(arena);
+    arena_t* a = (arena_t*)block;
+    char* curs = (char*)block + sizeof(arena_t);
 
 
     /* initialize mutext */
@@ -607,23 +601,23 @@ arena* arena_create(void) {
 
     /* initialize smallbins */
     for (size_t i = 0; i < SMALLBINS_COUNT; i++) {
-        free_chunk* sentinel = (free_chunk*)curs;
+        free_chunk_t* sentinel = (free_chunk_t*)curs;
         sentinel->fd = sentinel;
         sentinel->bk = sentinel;
         sentinel->size = 0; 
         a->smallbins[i] = sentinel;
-        curs += sizeof(free_chunk);
+        curs += sizeof(free_chunk_t);
     }
     
     /* initialize largebins */
     for (size_t i = 0; i < LARGEBINS_COUNT; i++) {
-        free_chunk* sentinel = (free_chunk*)curs;
+        free_chunk_t* sentinel = (free_chunk_t*)curs;
         sentinel->fd = sentinel;
         sentinel->bk = sentinel;
         sentinel->size = 0; 
         sentinel->next_sizeptr = sentinel->prev_sizeptr = sentinel;
         a->largebins[i] = sentinel;
-        curs += sizeof(free_chunk);
+        curs += sizeof(free_chunk_t);
     }
 
     /* initialize top chunk */
@@ -632,7 +626,7 @@ arena* arena_create(void) {
     /* unset mmap flag */
     a->top_chunk->size &= ~__MMAP_ALLOCATED_FLAG_MASK;
 
-    free_chunk* sentinel = (free_chunk*)curs;
+    free_chunk_t* sentinel = (free_chunk_t*)curs;
     sentinel->fd = sentinel;
     sentinel->bk = sentinel;
     sentinel->size = 0; 

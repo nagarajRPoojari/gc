@@ -1,0 +1,36 @@
+Start testing: Dec 06 14:34 UTC
+----------------------------------------------------------
+1/1 Testing: alloc_test
+1/1 Test: alloc_test
+Command: "/workspaces/x-language/gc/build/alloc_test"
+Directory: /workspaces/x-language/gc/build
+"alloc_test" start time: Dec 06 14:34 UTC
+Output:
+----------------------------------------------------------
+/workspaces/x-language/gc/test/alloc_test.c:325:test_basic_allocation_and_alignment:PASS
+/workspaces/x-language/gc/test/alloc_test.c:326:test_zero_allocation:PASS
+/workspaces/x-language/gc/test/alloc_test.c:327:test_free_null_is_safe:PASS
+/workspaces/x-language/gc/test/alloc_test.c:329:test_fastbin_reuse:PASS
+/workspaces/x-language/gc/test/alloc_test.c:330:test_unsortedbin_reuse:PASS
+/workspaces/x-language/gc/test/alloc_test.c:331:test_smallbin_reuse:PASS
+/workspaces/x-language/gc/test/alloc_test.c:332:test_largebin_reuse:PASS
+/workspaces/x-language/gc/test/alloc_test.c:334:test_coalesce_forward:PASS
+/workspaces/x-language/gc/test/alloc_test.c:335:test_coalesce_backward:PASS
+/workspaces/x-language/gc/test/alloc_test.c:336:test_coalesce_sandwich:PASS
+/workspaces/x-language/gc/test/alloc_test.c:338:test_splitting_large_chunk:PASS
+/workspaces/x-language/gc/test/alloc_test.c:339:test_no_overlap_random_allocs:PASS
+/workspaces/x-language/gc/test/alloc_test.c:341:test_mmap:PASS
+/workspaces/x-language/gc/test/alloc_test.c:343:test_multithread_arenas:PASS
+
+-----------------------
+14 Tests 0 Failures 0 Ignored 
+OK
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"alloc_test" end time: Dec 06 14:34 UTC
+"alloc_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 06 14:34 UTC
